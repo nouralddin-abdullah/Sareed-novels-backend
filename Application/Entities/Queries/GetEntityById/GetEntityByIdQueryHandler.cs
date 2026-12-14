@@ -89,6 +89,7 @@ public class GetEntityByIdQueryHandler(
             relationships.Add(new EntityRelationshipDTO
             {
                 Id = r.Id,
+                SourceEntityId = r.SourceEntityId,
                 TargetEntityId = r.TargetEntityId,
                 TargetEntityName = r.TargetEntity?.Name ?? "",
                 TargetEntityImage = r.TargetEntity?.ImageUrl,
@@ -108,6 +109,7 @@ public class GetEntityByIdQueryHandler(
                 relationships.Add(new EntityRelationshipDTO
                 {
                     Id = r.Id,
+                    SourceEntityId = r.SourceEntityId,
                     TargetEntityId = r.SourceEntityId,  // Swapped: show the other entity
                     TargetEntityName = r.SourceEntity?.Name ?? "",
                     TargetEntityImage = r.SourceEntity?.ImageUrl,

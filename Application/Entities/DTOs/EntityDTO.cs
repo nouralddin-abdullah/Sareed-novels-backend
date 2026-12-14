@@ -47,6 +47,13 @@ public class EntityGalleryImageDTO
 public class EntityRelationshipDTO
 {
     public Guid Id { get; set; }
+
+    /// <summary>
+    /// The entry the stored relationship starts from: this entry when <see cref="Label"/> is the stored label, the
+    /// other entry when it is listed from the other side (then Label and ReverseLabel are swapped for display). An
+    /// editor sends its labels in the stored order by comparing this with the entry it edits.
+    /// </summary>
+    public Guid SourceEntityId { get; set; }
     public Guid TargetEntityId { get; set; }
     public string TargetEntityName { get; set; } = default!;
     public string? TargetEntityImage { get; set; }

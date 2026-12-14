@@ -1991,3 +1991,18 @@ run against the database; a later migration drops them.
 else's, where `GET /api/novel/by-id/{id}` answers 404). The web's wiki pages use it for their breadcrumbs and «الرواية غير
 موجودة» instead of asking `by-id`, which counts a novel view; reading the wiki counts none. Additive: nothing is renamed
 or removed, and an unknown novel's sections still answer 200 with an empty list.
+
+### Wiki edits: an entry save writes only its own row; clearing texts; limits; a relationship's side
+
+- **Saving an entry** (`PATCH /api/novels/{novelId}/entities/{entityId}`) changes only the entry's own row, and only
+  the fields sent. Before, the entry was read untracked with its novel, articles, gallery and relationships, and the save
+  wrote back every row of that graph: the novel's (its counters and title included, undoing a change made meanwhile) and
+  the related entries'. When two relationships joined the same two entries, the graph held one entry twice and every save
+  of either entry failed with a 500.
+- **Clearing:** `role`, `shortDescription` and `description` sent empty clear the field (a form binds "" as ""); `name`
+  and `section` sent empty keep their value, as before.
+- **Limits** with Arabic 400s instead of database 500s: an article's title up to 200 characters; a relationship's type
+  up to 50, `label` and `reverseLabel` up to 100, `description` up to 1000; a relationship needs a type.
+- **A relationship's side:** each relationship on `GET …/entities/{entityId}` carries `sourceEntityId`, the entry it is
+  stored from. When it is listed from the other side, `label` and `reverseLabel` are swapped for display, so an editor
+  compares `sourceEntityId` with the entry it edits to send its labels in the stored order. Additive.
