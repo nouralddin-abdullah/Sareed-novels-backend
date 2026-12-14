@@ -7,7 +7,13 @@ public interface INovelEntityRepository
     // Entity CRUD
     Task<NovelEntity> CreateEntityAsync(NovelEntity entity);
     Task<NovelEntity?> GetEntityByIdAsync(Guid entityId);
-    Task<bool> UpdateEntityAsync(NovelEntity entity);
+    /// <summary>
+    /// Applies <paramref name="change"/> to the entry's own row and saves only the columns it changed. The entry from
+    /// <see cref="GetEntityByIdAsync"/> is read untracked with its novel, articles, gallery and relationships; saving
+    /// that graph wrote back every row it had read (a novel's counters included) and failed when it held the same
+    /// related entry twice. False when the entry doesn't exist.
+    /// </summary>
+    Task<bool> UpdateEntityAsync(Guid entityId, Action<NovelEntity> change);
     Task<bool> DeleteEntityAsync(Guid entityId); // Soft delete
     
     // Entity queries

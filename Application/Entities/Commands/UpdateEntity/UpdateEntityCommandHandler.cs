@@ -37,11 +37,12 @@ public class UpdateEntityCommandHandler(
             return new OperationResult { Success = false, Code = "NotOwner", Message = "هذا الإجراء متاح لكاتب الرواية فقط" };
         }
 
-        // Validate icon if provided
+        // Check everything before writing anything.
+        string? icon = null;
         if (request.Icon != null)
         {
-            var normalizedIcon = EntityIconValidator.Normalize(request.Icon);
-            if (normalizedIcon == null)
+            icon = EntityIconValidator.Normalize(request.Icon);
+            if (icon == null)
             {
                 return new OperationResult
                 {
@@ -50,34 +51,13 @@ public class UpdateEntityCommandHandler(
                     Message = $"الأيقونة غير صالحة. الأيقونات المتاحة: {string.Join("، ", EntityIconValidator.GetValidIcons())}"
                 };
             }
-            entity.Icon = normalizedIcon;
         }
 
-        // Upload new image if provided
-        if (request.ImageFile != null)
-        {
-            using var stream = request.ImageFile.OpenReadStream();
-            entity.ImageUrl = await fileUploadService.UploadEntityGalleryImageAsync(
-                stream,
-                request.ImageFile.ContentType,
-                entity.Id.ToString()
-            );
-        }
-
-        // Update fields if provided
-        if (request.Section != null) entity.Section = request.Section;
-        if (request.Name != null) entity.Name = request.Name;
-        if (request.ShortDescription != null) entity.ShortDescription = request.ShortDescription;
-        if (request.Description != null) entity.Description = request.Description;
-        if (request.Role != null) entity.Role = request.Role;
-        
         if (!string.IsNullOrEmpty(request.AttributesJson))
         {
-            // Validate JSON format
             try
             {
-                var testDeserialize = JsonSerializer.Deserialize<Dictionary<string, object>>(request.AttributesJson);
-                entity.AttributesJson = request.AttributesJson;
+                JsonSerializer.Deserialize<Dictionary<string, object>>(request.AttributesJson);
             }
             catch (JsonException)
             {
@@ -90,9 +70,30 @@ public class UpdateEntityCommandHandler(
             }
         }
 
-        entity.UpdatedAt = DateTime.UtcNow;
+        string? imageUrl = null;
+        if (request.ImageFile != null)
+        {
+            using var stream = request.ImageFile.OpenReadStream();
+            imageUrl = await fileUploadService.UploadEntityGalleryImageAsync(
+                stream,
+                request.ImageFile.ContentType,
+                entity.Id.ToString()
+            );
+        }
 
-        await entityRepository.UpdateEntityAsync(entity);
+        // Only the fields sent change, on the entry's own row (UpdateEntityAsync). Section and name keep their value
+        // when sent empty; role and the descriptions are cleared by an empty value (the form binds "" as "").
+        await entityRepository.UpdateEntityAsync(entity.Id, row =>
+        {
+            if (icon != null) row.Icon = icon;
+            if (imageUrl != null) row.ImageUrl = imageUrl;
+            if (!string.IsNullOrWhiteSpace(request.Section)) row.Section = request.Section;
+            if (!string.IsNullOrWhiteSpace(request.Name)) row.Name = request.Name;
+            if (request.ShortDescription != null) row.ShortDescription = Cleared(request.ShortDescription);
+            if (request.Description != null) row.Description = Cleared(request.Description);
+            if (request.Role != null) row.Role = Cleared(request.Role);
+            if (!string.IsNullOrEmpty(request.AttributesJson)) row.AttributesJson = request.AttributesJson;
+        });
 
         logger.LogInformation("Entity {EntityId} updated successfully", entity.Id);
 
@@ -102,4 +103,7 @@ public class UpdateEntityCommandHandler(
             Message = "حُفظ المدخل"
         };
     }
+
+    /// <summary>An optional text as stored: null when it is empty or only whitespace.</summary>
+    private static string? Cleared(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }

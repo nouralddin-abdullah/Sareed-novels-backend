@@ -36,7 +36,8 @@ public class ChapterProfiles : Profile
             .ForMember(dest => dest.PublishAt, opt => opt.MapFrom(src => AsUtc(src.PublishAt)));
         CreateMap<Chapter, ChapterSingleReaderDTO>()
             .ForMember(dest => dest.Author, opt => opt.MapFrom(src => src.Novel.Owner))
-            .ForMember(dest => dest.PublishedAt, opt => opt.MapFrom(src => AsUtc(src.PublishedAt)));
+            .ForMember(dest => dest.PublishedAt, opt => opt.MapFrom(src => AsUtc(src.PublishedAt)))
+            .ForMember(dest => dest.UpdatedAt, opt => opt.MapFrom(src => DateTime.SpecifyKind(src.UpdatedAt, DateTimeKind.Utc)));
         // A paragraph always leaves the API in chapter format v1 (#74), however it is stored.
         CreateMap<ChapterParagraph, ChapterParagraphDTO>().ConvertUsing(paragraph => ChapterParagraphDTO.Of(paragraph));
     }

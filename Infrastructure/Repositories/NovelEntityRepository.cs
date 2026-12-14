@@ -28,11 +28,20 @@ public class NovelEntityRepository(ApplicationDbContext dbContext) : INovelEntit
             .FirstOrDefaultAsync(e => e.Id == entityId);
     }
 
-    public async Task<bool> UpdateEntityAsync(NovelEntity entity)
+    public async Task<bool> UpdateEntityAsync(Guid entityId, Action<NovelEntity> change)
     {
-        entity.UpdatedAt = DateTime.UtcNow;
-        dbContext.NovelEntities.Update(entity);
-        return await dbContext.SaveChangesAsync() > 0;
+        // A tracked copy of the row alone: the change tracker then writes only the columns whose values changed (and
+        // RefreshSearchColumns recomputes the search columns), never the novel or the entry's related rows.
+        var row = await dbContext.NovelEntities.FirstOrDefaultAsync(e => e.Id == entityId);
+        if (row == null)
+        {
+            return false;
+        }
+
+        change(row);
+        row.UpdatedAt = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync();
+        return true;
     }
 
     public async Task<bool> DeleteEntityAsync(Guid entityId)

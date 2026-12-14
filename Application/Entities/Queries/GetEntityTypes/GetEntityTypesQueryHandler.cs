@@ -37,7 +37,8 @@ public class GetSectionsQueryHandler(
         return new SectionsResponseDTO
         {
             Sections = sections,
-            IsOwner = isOwner
+            IsOwner = isOwner,
+            Novel = WikiNovelDTO.Of(novel, isOwner)
         };
     }
 }

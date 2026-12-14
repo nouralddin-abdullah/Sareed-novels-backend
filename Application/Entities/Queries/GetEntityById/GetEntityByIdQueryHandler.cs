@@ -74,7 +74,8 @@ public class GetEntityByIdQueryHandler(
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
             IsOwner = isOwner,
-            IsIndexable = WikiPages.IsIndexable(entity)
+            IsIndexable = WikiPages.IsIndexable(entity),
+            Novel = WikiNovelDTO.Of(entity.Novel, isOwner)
         };
     }
 
@@ -88,6 +89,7 @@ public class GetEntityByIdQueryHandler(
             relationships.Add(new EntityRelationshipDTO
             {
                 Id = r.Id,
+                SourceEntityId = r.SourceEntityId,
                 TargetEntityId = r.TargetEntityId,
                 TargetEntityName = r.TargetEntity?.Name ?? "",
                 TargetEntityImage = r.TargetEntity?.ImageUrl,
@@ -107,6 +109,7 @@ public class GetEntityByIdQueryHandler(
                 relationships.Add(new EntityRelationshipDTO
                 {
                     Id = r.Id,
+                    SourceEntityId = r.SourceEntityId,
                     TargetEntityId = r.SourceEntityId,  // Swapped: show the other entity
                     TargetEntityName = r.SourceEntity?.Name ?? "",
                     TargetEntityImage = r.SourceEntity?.ImageUrl,

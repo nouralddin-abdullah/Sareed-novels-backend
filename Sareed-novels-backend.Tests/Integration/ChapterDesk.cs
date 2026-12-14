@@ -45,7 +45,7 @@ internal sealed class ChapterDesk(SqlServerDatabase database, DateTime start)
     }
 
     /// <summary>POST /api/novel/{novelId}/chapter as the author, published or as a draft, now.</summary>
-    public async Task<Guid> Create(User author, Novel novel, string status)
+    public async Task<Guid> Create(User author, Novel novel, string status, string content = "<p>نص الفصل</p>")
     {
         await using var db = database.CreateContext();
         var (chapters, novels) = (new ChaptersRepository(db), new NovelsRepository(db));
@@ -54,7 +54,7 @@ internal sealed class ChapterDesk(SqlServerDatabase database, DateTime start)
             new ChapterSequenceService(NullLogger<ChapterSequenceService>.Instance, novels, chapters), Services(), Clock);
 
         var created = await handler.Handle(
-            new CreateChapterCommand(novel.Id, status, "فصل " + Seed.Marker(), "<p>نص الفصل</p>"), CancellationToken.None);
+            new CreateChapterCommand(novel.Id, status, "فصل " + Seed.Marker(), content), CancellationToken.None);
         return created.Id;
     }
 

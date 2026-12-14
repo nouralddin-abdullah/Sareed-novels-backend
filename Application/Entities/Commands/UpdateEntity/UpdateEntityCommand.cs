@@ -1,4 +1,5 @@
 using Application.Users.Commands.FollowUser;
+using System.ComponentModel.DataAnnotations;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 
@@ -10,8 +11,12 @@ public class UpdateEntityCommand : IRequest<OperationResult>
     public string? Section { get; set; }
     public string? Icon { get; set; }
     public string? Name { get; set; }
+    // An empty value clears these (sent empty, a form field would otherwise bind as null and change nothing).
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string? ShortDescription { get; set; }
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string? Description { get; set; }
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string? Role { get; set; }
     public IFormFile? ImageFile { get; set; }
     

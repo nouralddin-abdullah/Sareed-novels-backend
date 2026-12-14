@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Sareed_novels_backend.Middlewares;
@@ -17,6 +18,16 @@ public static class WebApplicationBuilderExtensions
 
     public static void AddPresentation(this WebApplicationBuilder builder)
     {
+        // Most of what the API sends is JSON (the sitemap alone is about 190 KB) and the host doesn't compress it. Over
+        // HTTPS this is safe here: BREACH needs a secret the browser attaches by itself (a cookie), and the API's only
+        // credential is a bearer token the apps send themselves.
+        builder.Services.AddResponseCompression(options =>
+        {
+            options.EnableForHttps = true;
+            options.Providers.Add<BrotliCompressionProvider>();
+            options.Providers.Add<GzipCompressionProvider>();
+        });
+
         builder.Services.AddCors(options =>
         {
             // Main policy for authenticated requests (frontend with credentials)

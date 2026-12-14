@@ -1,4 +1,6 @@
-﻿using Domain.Constants;
+﻿using Application.Chapters.Paragraphs;
+using Application.Privileges;
+using Domain.Constants;
 using Domain.Entities;
 using Domain.Repositories;
 using Domain.Seo;
@@ -26,19 +28,26 @@ public class NovelsRepository(ApplicationDbContext dbContext) : INovelsRepositor
                 Chapters = n.Chapters
                     .Where(c => c.Status == ChapterStatuses.Published)
                     .OrderBy(c => c.ChapterIndex)
-                    .Select(c => new { c.Id, c.PublishedAt })
+                    .Select(c => new { c.Id, c.PublishedAt, c.WordsCount, c.EarlyAccessFrom, c.EarlyAccessFreedAt })
                     .ToList()
             })
             .ToListAsync(cancellationToken);
 
         var wiki = await GetIndexableWikiEntriesAsync(cancellationToken);
+        var thin = await GetThinChapterIdsAsync(
+            rows.SelectMany(n => n.Chapters
+                    .Where(c => ChapterPages.CanBeThin(c.WordsCount))
+                    .Select(c => (n.Id, c.Id, new ChapterLock(true, c.EarlyAccessFrom, c.EarlyAccessFreedAt))))
+                .ToList(),
+            cancellationToken);
 
+        // A novel whose chapters are all thin keeps its page: the novel and its date count all its published chapters.
         return rows
             .Where(n => n.Chapters.Count > 0)
             .Select(n => new NovelSitemapEntry(
                 n.Slug,
                 LastModified(n.LastUpdatedAt, n.Chapters.Max(c => c.PublishedAt)),
-                n.Chapters.Select(c => new ChapterSitemapEntry(c.Id, c.PublishedAt)).ToList(),
+                n.Chapters.Where(c => !thin.Contains(c.Id)).Select(c => new ChapterSitemapEntry(c.Id, c.PublishedAt)).ToList(),
                 n.Id,
                 n.AuthorUserName,
                 n.Genres,
@@ -53,6 +62,48 @@ public class NovelsRepository(ApplicationDbContext dbContext) : INovelsRepositor
     /// </summary>
     private static DateTime LastModified(DateTime lastUpdatedAt, DateTime? newestChapterOut) =>
         newestChapterOut > lastUpdatedAt ? newestChapterOut.Value : lastUpdatedAt;
+
+    /// <summary>
+    /// The chapters among <paramref name="candidates"/> (published, of few enough words to be thin) whose pages the SEO
+    /// worker marks noindex as thin (<see cref="ChapterPages"/>), so sitemap.xml leaves them out: not locked by early
+    /// access for a reader who isn't signed in, and too little text in the paragraphs as the API serves them. Only the
+    /// candidates' paragraphs are read.
+    /// </summary>
+    private async Task<HashSet<Guid>> GetThinChapterIdsAsync(
+        IReadOnlyList<(Guid NovelId, Guid ChapterId, ChapterLock Lock)> candidates, CancellationToken cancellationToken)
+    {
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var novelIds = candidates.Select(c => c.NovelId).Distinct().ToList();
+        var settings = (await dbContext.NovelPrivileges
+                .AsNoTracking()
+                .Where(p => novelIds.Contains(p.NovelId))
+                .ToListAsync(cancellationToken))
+            .GroupBy(p => p.NovelId)
+            .ToDictionary(g => g.Key, g => EarlyAccessSettings.Of(g.First()));
+
+        var now = DateTime.UtcNow;
+        var open = candidates
+            .Where(c => !EarlyAccess.IsLocked(c.Lock, settings.GetValueOrDefault(c.NovelId), now))
+            .Select(c => c.ChapterId)
+            .ToList();
+        if (open.Count == 0)
+        {
+            return [];
+        }
+
+        var paragraphs = await dbContext.ChapterParagraphs
+            .AsNoTracking()
+            .Where(p => open.Contains(p.ChapterId))
+            .Select(p => new { p.ChapterId, p.Content, p.ContentType, p.Caption })
+            .ToListAsync(cancellationToken);
+        var texts = paragraphs.ToLookup(p => p.ChapterId, p => ChapterFormat.Read(p.Content, p.ContentType, p.Caption).VisibleText);
+
+        return open.Where(id => ChapterPages.IsThin(texts[id])).ToHashSet();
+    }
 
     /// <summary>
     /// The wiki entries of public novels that are worth indexing (<see cref="WikiPages"/>), by novel. Deleted entries,

@@ -540,8 +540,12 @@ A body that isn't JSON, or has a value of the wrong type, is refused by ASP.NET 
   (an access token lives 60 days and is checked against the sign-out-everywhere cut-off, suspension and deletion,
   none of which this changes). It only makes Identity's emailed links valid, so a reset-password or email
   confirmation link sent before the password was set stops working (`InvalidToken`), as after any password change.
-- **The web** doesn't use it yet: its settings page always offers «تغيير كلمة المرور», which asks for the current
-  password, so an account without one still sets it through the reset-password email.
+- **The web** uses it since its 2026-12-14 redesign (sard-frontend#65). Its settings page offers «تغيير كلمة المرور»
+  only to an account with a password. An account without one gets «تعيين كلمة مرور». The form shows within 9 minutes
+  of a sign-in, measured on the browser's clock, inside the backend's 10. After that, or on `ReauthenticationRequired`,
+  the page offers «سجّل الدخول بحساب Google» and comes back to settings. `PasswordAlreadySet` switches the card to the
+  change form. The web never holds a Google ID token, so a fresh sign-in is its only proof. The reset-password email
+  stays the other way.
 
 ### Reading lists: editing, «أضف إلى قائمة» and order (#35)
 
@@ -1962,3 +1966,43 @@ early access gets 7 days, and a chapter readers found locked stays locked, from 
 none was: the 5 novels with early access had nothing locked). The positional window's columns (`CurrentLockedCount`,
 `PrivilegeStartSequence`, `LastDailyUnlockDate`, ...) stay, unused, for one release, so that the version before can still
 run against the database; a later migration drops them.
+
+### SEO: thin chapters out of the sitemap, the reader chapter's `updatedAt`, compressed responses
+
+- **Sitemap** (`GET /api/seo/sitemap`): a novel's `chapters` leave out the published chapters the SEO worker marks
+  `noindex` as thin (`Domain/Seo/ChapterPages.cs`, the web app's `isThinChapter`): fewer than 50 letters and digits in
+  the text readers see (text, center and quote paragraphs without their markup, image captions; a scene break counts
+  nothing), unless early access locks the chapter for a reader who isn't signed in (its text is behind the lock, not
+  missing). Only chapters of fewer than 50 words (`WordsCount`, or not counted yet) can be thin, so only their
+  paragraphs are read. The novel stays: whether it is listed and its `lastModified` still count all its published
+  chapters. On 2026-12-14 that is 9 of 1,794 chapters (the rule agrees with the worker's
+  on every one); no novel has only thin chapters.
+- **`updatedAt`** on `GET /api/novel/{novelId}/chapter/{chapterId}` (the reader): when the chapter was last saved
+  (`Chapters.UpdatedAt`: created, or edited in any way, its status included), UTC with `Z`, for the chapter page's
+  `dateModified`. Additive.
+- **Compression**: responses leave compressed with Brotli or gzip when the request accepts it (`Accept-Encoding`), plain
+  otherwise; the host didn't compress the API's JSON (the sitemap is about 190 KB). The bearer token is the API's only
+  credential (no cookie), so compressing over HTTPS doesn't open it to BREACH.
+
+### The wiki's novel in its sections and entries
+
+`GET /api/novels/{novelId}/entities/sections` and `GET /api/novels/{novelId}/entities/{entityId}` gain `novel`:
+`{ "id", "slug", "title" }`, or `null` when there is no such novel for the reader (none at all, or a draft of someone
+else's, where `GET /api/novel/by-id/{id}` answers 404). The web's wiki pages use it for their breadcrumbs and «الرواية غير
+موجودة» instead of asking `by-id`, which counts a novel view; reading the wiki counts none. Additive: nothing is renamed
+or removed, and an unknown novel's sections still answer 200 with an empty list.
+
+### Wiki edits: an entry save writes only its own row; clearing texts; limits; a relationship's side
+
+- **Saving an entry** (`PATCH /api/novels/{novelId}/entities/{entityId}`) changes only the entry's own row, and only
+  the fields sent. Before, the entry was read untracked with its novel, articles, gallery and relationships, and the save
+  wrote back every row of that graph: the novel's (its counters and title included, undoing a change made meanwhile) and
+  the related entries'. When two relationships joined the same two entries, the graph held one entry twice and every save
+  of either entry failed with a 500.
+- **Clearing:** `role`, `shortDescription` and `description` sent empty clear the field (a form binds "" as ""); `name`
+  and `section` sent empty keep their value, as before.
+- **Limits** with Arabic 400s instead of database 500s: an article's title up to 200 characters; a relationship's type
+  up to 50, `label` and `reverseLabel` up to 100, `description` up to 1000; a relationship needs a type.
+- **A relationship's side:** each relationship on `GET …/entities/{entityId}` carries `sourceEntityId`, the entry it is
+  stored from. When it is listed from the other side, `label` and `reverseLabel` are swapped for display, so an editor
+  compares `sourceEntityId` with the entry it edits to send its labels in the stored order. Additive.

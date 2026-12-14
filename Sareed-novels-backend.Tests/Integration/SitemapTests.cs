@@ -1,3 +1,4 @@
+using Domain.Constants;
 using Domain.Entities;
 using Infrastructure.Repositories;
 
@@ -23,9 +24,9 @@ public class SitemapTests(SqlServerDatabase database) : IClassFixture<SqlServerD
         {
             db.Users.Add(author);
             db.Novels.AddRange(published, draftNovel, noChapters);
-            db.Chapters.AddRange(Seed.Chapters(published, 3, created));
-            db.Chapters.AddRange(Seed.Chapters(published, 2, created, status: "Draft", startIndex: 4));
-            db.Chapters.AddRange(Seed.Chapters(draftNovel, 2, created));
+            db.Chapters.AddRange(Long(Seed.Chapters(published, 3, created)));
+            db.Chapters.AddRange(Long(Seed.Chapters(published, 2, created, status: "Draft", startIndex: 4)));
+            db.Chapters.AddRange(Long(Seed.Chapters(draftNovel, 2, created)));
             db.Chapters.AddRange(Seed.Chapters(noChapters, 1, created, status: "Draft"));
             await db.SaveChangesAsync();
         }
@@ -49,7 +50,7 @@ public class SitemapTests(SqlServerDatabase database) : IClassFixture<SqlServerD
         var written = new DateTime(2026, 9, 1, 8, 0, 0, DateTimeKind.Utc);
         var author = Seed.User();
         var novel = Seed.Novel(author, "sitemap dates", createdAt: written.AddDays(-30));
-        var chapters = Seed.Chapters(novel, 4, written);
+        var chapters = Long(Seed.Chapters(novel, 4, written));
         var (createdPublished, publishedLater, draft, undated) = (chapters[0], chapters[1], chapters[2], chapters[3]);
         publishedLater.PublishedAt = written.AddDays(5); // a draft written on day 0, published on day 5
         draft.Status = "Draft"; // written after the others, never published
@@ -104,8 +105,8 @@ public class SitemapTests(SqlServerDatabase database) : IClassFixture<SqlServerD
             db.Novels.AddRange(novel, draftNovel);
             db.NovelGenres.Add(new NovelGenre { NovelId = novel.Id, Genre = mystery });
             db.NovelGenres.Add(new NovelGenre { NovelId = novel.Id, Genre = fantasy });
-            db.Chapters.AddRange(Seed.Chapters(novel, 2, created));
-            db.Chapters.AddRange(Seed.Chapters(draftNovel, 2, created));
+            db.Chapters.AddRange(Long(Seed.Chapters(novel, 2, created)));
+            db.Chapters.AddRange(Long(Seed.Chapters(draftNovel, 2, created)));
             db.NovelEntities.AddRange(described, byArticle, thin, placeholder, dot, deleted, deletedArticleOnly, inDraft);
             await db.SaveChangesAsync();
         }
@@ -122,6 +123,78 @@ public class SitemapTests(SqlServerDatabase database) : IClassFixture<SqlServerD
         Assert.Equal([described.Id, byArticle.Id], entry.Wiki.Select(w => w.Id));
         Assert.Equal(described.UpdatedAt, entry.Wiki[0].LastModified, TimeSpan.FromMilliseconds(1));
         Assert.Equal(articleEdited, entry.Wiki[1].LastModified, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
+    public async Task Leaves_out_thin_chapters_but_not_locked_ones_and_keeps_their_novel()
+    {
+        // The chapters the SEO worker marks noindex as thin (ChapterPages): under 50 letters in the text readers see.
+        var created = DateTime.UtcNow.AddDays(-3);
+        var author = Seed.User();
+        var novel = Seed.Novel(author, "thin chapters", createdAt: created.AddDays(-30));
+        var allThin = Seed.Novel(author, "all thin", createdAt: created.AddDays(-30));
+        var chapters = Seed.Chapters(novel, 6, created);
+        var (dots, story, caption, locked, counted, markup) = (chapters[0], chapters[1], chapters[2], chapters[3], chapters[4], chapters[5]);
+        var onlyChapter = Seed.Chapters(allThin, 1, created.AddDays(1)).Single();
+        var rows = new List<ChapterParagraph>();
+        void Text(Chapter chapter, int? words, params (string Kind, string Content, string? Caption)[] paragraphs)
+        {
+            chapter.WordsCount = words;
+            rows.AddRange(paragraphs.Select((p, i) => new ChapterParagraph
+            {
+                Id = Guid.NewGuid(), ChapterId = chapter.Id, Content = p.Content, ContentType = p.Kind, Caption = p.Caption,
+                ContentHash = Guid.NewGuid().ToString("N"), OrderIndex = i
+            }));
+        }
+
+        Text(dots, 0, (ParagraphKinds.Text, "..", null));
+        // Few words, long ones: 59 letters.
+        Text(story, 11, (ParagraphKinds.Text, "<p>استيقظتُ مبكرًا في الصباح الباكر وانطلقتُ نحو المدينة القديمة باحثًا عنها</p>", null));
+        // Not counted yet; the caption readers see has the letters.
+        Text(caption, null, (ParagraphKinds.Image, "https://pub.example/a.webp", string.Concat(Enumerable.Repeat("صورة البطل ", 6))));
+        // Thin, but early access locks it: its text is behind the lock, not missing.
+        Text(locked, 1, (ParagraphKinds.Text, "قريبًا", null));
+        locked.EarlyAccessFrom = DateTime.UtcNow.AddDays(-1);
+        // Fifty words or more can't be thin, so its paragraphs aren't read (none here).
+        counted.WordsCount = 50;
+        // Markup, references, a scene break and a center paragraph count nothing but their letters: 3.
+        Text(markup, 1, (ParagraphKinds.Text, "<p><strong>..</strong>&nbsp;&amp;</p>", null), (ParagraphKinds.Break, "* * *", null),
+            (ParagraphKinds.Center, "<em>بيت</em>", null));
+        Text(onlyChapter, 2, (ParagraphKinds.Text, "الجزء الأول", null));
+
+        await using (var db = database.CreateContext())
+        {
+            db.Users.Add(author);
+            db.Novels.AddRange(novel, allThin);
+            db.Chapters.AddRange(chapters);
+            db.Chapters.Add(onlyChapter);
+            db.ChapterParagraphs.AddRange(rows);
+            db.NovelPrivileges.Add(new NovelPrivilege { Id = Guid.NewGuid(), NovelId = novel.Id, IsEnabled = true, EarlyAccessDays = 7 });
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = database.CreateContext();
+        var entries = await new NovelsRepository(read).GetSitemapEntriesAsync();
+
+        var entry = Assert.Single(entries, e => e.Id == novel.Id);
+        Assert.Equal([story.Id, caption.Id, locked.Id, counted.Id], entry.Chapters.Select(c => c.Id));
+        // The novel's date still counts every published chapter.
+        Assert.Equal(markup.PublishedAt, entry.LastModified);
+
+        // A novel whose chapters are all thin keeps its page.
+        var kept = Assert.Single(entries, e => e.Id == allThin.Id);
+        Assert.Empty(kept.Chapters);
+        Assert.Equal(onlyChapter.PublishedAt, kept.LastModified);
+    }
+
+    /// <summary>
+    /// The chapters with a word count of a full chapter, so the sitemap keeps them without reading their (unseeded)
+    /// paragraphs: fewer than ChapterPages.MinLetters words would make an empty chapter thin.
+    /// </summary>
+    private static List<Chapter> Long(List<Chapter> chapters)
+    {
+        chapters.ForEach(c => c.WordsCount = 1000);
+        return chapters;
     }
 
     private static NovelEntity Entity(
