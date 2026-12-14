@@ -74,7 +74,8 @@ public class GetEntityByIdQueryHandler(
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
             IsOwner = isOwner,
-            IsIndexable = WikiPages.IsIndexable(entity)
+            IsIndexable = WikiPages.IsIndexable(entity),
+            Novel = WikiNovelDTO.Of(entity.Novel, isOwner)
         };
     }
 

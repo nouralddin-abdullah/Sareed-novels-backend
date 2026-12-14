@@ -21,6 +21,9 @@ public class EntityDTO
 
     /// <summary>Whether the entry's page is worth a search result (<see cref="Domain.Seo.WikiPages"/>); thin entries get noindex.</summary>
     public bool IsIndexable { get; set; }
+
+    /// <summary>The entry's novel (<see cref="WikiNovelDTO"/>); null when there is no such novel for this reader.</summary>
+    public WikiNovelDTO? Novel { get; set; }
 }
 
 public class EntityArticleDTO

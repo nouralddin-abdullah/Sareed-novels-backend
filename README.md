@@ -1983,3 +1983,11 @@ run against the database; a later migration drops them.
 - **Compression**: responses leave compressed with Brotli or gzip when the request accepts it (`Accept-Encoding`), plain
   otherwise; the host didn't compress the API's JSON (the sitemap is about 190 KB). The bearer token is the API's only
   credential (no cookie), so compressing over HTTPS doesn't open it to BREACH.
+
+### The wiki's novel in its sections and entries
+
+`GET /api/novels/{novelId}/entities/sections` and `GET /api/novels/{novelId}/entities/{entityId}` gain `novel`:
+`{ "id", "slug", "title" }`, or `null` when there is no such novel for the reader (none at all, or a draft of someone
+else's, where `GET /api/novel/by-id/{id}` answers 404). The web's wiki pages use it for their breadcrumbs and «الرواية غير
+موجودة» instead of asking `by-id`, which counts a novel view; reading the wiki counts none. Additive: nothing is renamed
+or removed, and an unknown novel's sections still answer 200 with an empty list.

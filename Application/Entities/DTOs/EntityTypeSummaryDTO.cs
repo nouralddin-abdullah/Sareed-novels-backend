@@ -11,4 +11,7 @@ public class SectionsResponseDTO
 {
     public List<SectionSummaryDTO> Sections { get; set; } = new();
     public bool IsOwner { get; set; }
+
+    /// <summary>The wiki's novel (<see cref="WikiNovelDTO"/>); null when there is no such novel for this reader.</summary>
+    public WikiNovelDTO? Novel { get; set; }
 }
