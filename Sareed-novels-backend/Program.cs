@@ -65,6 +65,9 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+// First, so every response (errors included) leaves compressed when the client accepts it.
+app.UseResponseCompression();
+
 // Request logging goes outside the error handler so it records the status the client actually gets:
 // inside it, every handled 403/404/429 (a wrong password, a missing novel) was logged as an ERR 500 with a stack trace.
 app.UseSerilogRequestLogging();

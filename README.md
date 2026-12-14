@@ -1962,3 +1962,20 @@ early access gets 7 days, and a chapter readers found locked stays locked, from 
 none was: the 5 novels with early access had nothing locked). The positional window's columns (`CurrentLockedCount`,
 `PrivilegeStartSequence`, `LastDailyUnlockDate`, ...) stay, unused, for one release, so that the version before can still
 run against the database; a later migration drops them.
+
+### SEO: thin chapters out of the sitemap, the reader chapter's `updatedAt`, compressed responses
+
+- **Sitemap** (`GET /api/seo/sitemap`): a novel's `chapters` leave out the published chapters the SEO worker marks
+  `noindex` as thin (`Domain/Seo/ChapterPages.cs`, the web app's `isThinChapter`): fewer than 50 letters and digits in
+  the text readers see (text, center and quote paragraphs without their markup, image captions; a scene break counts
+  nothing), unless early access locks the chapter for a reader who isn't signed in (its text is behind the lock, not
+  missing). Only chapters of fewer than 50 words (`WordsCount`, or not counted yet) can be thin, so only their
+  paragraphs are read. The novel stays: whether it is listed and its `lastModified` still count all its published
+  chapters. On 2026-12-14 that is 9 of 1,794 chapters (the rule agrees with the worker's
+  on every one); no novel has only thin chapters.
+- **`updatedAt`** on `GET /api/novel/{novelId}/chapter/{chapterId}` (the reader): when the chapter was last saved
+  (`Chapters.UpdatedAt`: created, or edited in any way, its status included), UTC with `Z`, for the chapter page's
+  `dateModified`. Additive.
+- **Compression**: responses leave compressed with Brotli or gzip when the request accepts it (`Accept-Encoding`), plain
+  otherwise; the host didn't compress the API's JSON (the sitemap is about 190 KB). The bearer token is the API's only
+  credential (no cookie), so compressing over HTTPS doesn't open it to BREACH.

@@ -127,6 +127,12 @@ public class ChapterSingleReaderDTO
     /// open).
     /// </summary>
     public DateTime? PublishedAt { get; set; }
+
+    /// <summary>
+    /// When the chapter was last saved (<see cref="Domain.Entities.Chapter.UpdatedAt"/>), UTC and sent with "Z": its
+    /// page's dateModified for search engines.
+    /// </summary>
+    public DateTime UpdatedAt { get; set; }
     public string? NextChapterSlug { get; set; }
     public List<ChapterParagraphDTO> Paragraphs { get; set; } = new();
     

@@ -97,24 +97,27 @@ public class ChapterComesOutTests(SqlServerDatabase database) : IClassFixture<Sq
         Assert.Equal(1, desk.TimesAnnounced(chapter));
     }
 
+    /// <summary>A chapter's text long enough for the sitemap to list it (ChapterPages: 50 letters or more).</summary>
+    private const string Story = "<p>كان الليل طويلًا في القرية الصغيرة، والريح تعصف بالأشجار القديمة حول البيت</p>";
+
     [Fact]
     public async Task The_sitemap_moves_when_a_chapter_comes_out_only()
     {
         var (author, novel) = await desk.SeedNovel();
-        var first = await desk.Create(author, novel, ChapterStatuses.Published);
+        var first = await desk.Create(author, novel, ChapterStatuses.Published, Story);
         desk.Clock.Advance(TimeSpan.FromDays(1));
-        var draft = await desk.Create(author, novel, ChapterStatuses.Draft);
+        var draft = await desk.Create(author, novel, ChapterStatuses.Draft, Story);
         await AssertSitemap(novel, Start, (first, Start));
 
         desk.Clock.Advance(TimeSpan.FromDays(2));
-        await desk.Save(author, novel, draft, ChapterStatuses.Published);
+        await desk.Save(author, novel, draft, ChapterStatuses.Published, Story);
         var cameOut = Start.AddDays(3);
         await AssertSitemap(novel, cameOut, (first, Start), (draft, cameOut));
 
         desk.Clock.Advance(TimeSpan.FromDays(1));
-        await desk.Save(author, novel, draft, ChapterStatuses.Draft);
+        await desk.Save(author, novel, draft, ChapterStatuses.Draft, Story);
         desk.Clock.Advance(TimeSpan.FromDays(1));
-        await desk.Save(author, novel, draft, ChapterStatuses.Published);
+        await desk.Save(author, novel, draft, ChapterStatuses.Published, Story);
         await AssertSitemap(novel, cameOut, (first, Start), (draft, cameOut));
     }
 

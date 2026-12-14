@@ -62,6 +62,38 @@ public class ChapterDatesHttpTests(SardApiFactory api)
         Assert.Equal(stored[publishedLater].PublishedAt, PublishedAt(read));
     }
 
+    [Fact]
+    public async Task The_readers_chapter_says_when_it_was_last_saved()
+    {
+        // updatedAt (UTC with "Z"): the chapter page's dateModified for search engines.
+        var author = await api.SignUp();
+        var novel = await api.AddNovel(author);
+        var chapterId = Id(await (await Create(author, novel, ChapterStatuses.Published)).OkJson());
+
+        var read = await (await api.Get($"/api/novel/{novel.Id}/chapter/{chapterId}?prefetch=1")).OkJson();
+        var created = UpdatedAt(read);
+        Assert.Equal(await StoredUpdatedAt(chapterId), created, TimeSpan.FromMilliseconds(1));
+
+        await Save(author, novel, chapterId, ChapterStatuses.Published);
+        read = await (await api.Get($"/api/novel/{novel.Id}/chapter/{chapterId}?prefetch=1")).OkJson();
+        Assert.Equal(await StoredUpdatedAt(chapterId), UpdatedAt(read), TimeSpan.FromMilliseconds(1));
+        Assert.True(UpdatedAt(read) >= created);
+    }
+
+    private async Task<DateTime> StoredUpdatedAt(Guid chapterId)
+    {
+        await using var db = api.Db();
+        return await db.Chapters.Where(c => c.Id == chapterId).Select(c => c.UpdatedAt).SingleAsync();
+    }
+
+    /// <summary><c>updatedAt</c>, which must be there: UTC with "Z".</summary>
+    private static DateTime UpdatedAt(JsonElement chapter)
+    {
+        var text = chapter.GetProperty("updatedAt").GetString()!;
+        Assert.EndsWith("Z", text);
+        return DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
+    }
+
     private Task<HttpResponseMessage> Create(ApiUser author, Novel novel, string status) =>
         api.Send(HttpMethod.Post, $"/api/novel/{novel.Id}/chapter", author,
             JsonContent.Create(new { status, title = "فصل " + Seed.Marker(), content = "<p>نص</p>" }));
