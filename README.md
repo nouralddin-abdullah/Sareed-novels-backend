@@ -540,8 +540,12 @@ A body that isn't JSON, or has a value of the wrong type, is refused by ASP.NET 
   (an access token lives 60 days and is checked against the sign-out-everywhere cut-off, suspension and deletion,
   none of which this changes). It only makes Identity's emailed links valid, so a reset-password or email
   confirmation link sent before the password was set stops working (`InvalidToken`), as after any password change.
-- **The web** doesn't use it yet: its settings page always offers «تغيير كلمة المرور», which asks for the current
-  password, so an account without one still sets it through the reset-password email.
+- **The web** uses it since its 2026-12-14 redesign (sard-frontend#65). Its settings page offers «تغيير كلمة المرور»
+  only to an account with a password. An account without one gets «تعيين كلمة مرور». The form shows within 9 minutes
+  of a sign-in, measured on the browser's clock, inside the backend's 10. After that, or on `ReauthenticationRequired`,
+  the page offers «سجّل الدخول بحساب Google» and comes back to settings. `PasswordAlreadySet` switches the card to the
+  change form. The web never holds a Google ID token, so a fresh sign-in is its only proof. The reset-password email
+  stays the other way.
 
 ### Reading lists: editing, «أضف إلى قائمة» and order (#35)
 
